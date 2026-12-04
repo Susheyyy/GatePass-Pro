@@ -1,4 +1,5 @@
 import { downloadCSV } from '../services/csv';
+import { dailyActivity, localDateKey } from '../services/activity';
 import { useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Users, UserCheck, Clock, CheckCircle, Search, Download } from 'lucide-react';
@@ -30,12 +31,12 @@ function DailyReportContent() {
     setLoading(true);
     try {
       const data = await visitorApi.getAll();
-      const todayString = new Date().toDateString();
-      const todayVisitors = data.filter(v => new Date(v.createdAt).toDateString() === todayString);
+      const activity = dailyActivity(data);
+      const todayVisitors = activity.records;
 
       const total = todayVisitors.length;
-      const checkedIn = todayVisitors.filter(v => v.status === 'Checked In').length;
-      const checkedOut = todayVisitors.filter(v => v.status === 'Checked Out').length;
+      const checkedIn = activity.entries.length;
+      const checkedOut = activity.exits.length;
       const pending = todayVisitors.filter(v => v.status === 'Pending').length;
 
       setStats({ total, checkedIn, checkedOut, pending });
@@ -70,7 +71,7 @@ function DailyReportContent() {
       v.checkedInAt ? new Date(v.checkedInAt).toLocaleString() : '',
       v.checkedOutAt ? new Date(v.checkedOutAt).toLocaleString() : ''
     ]);
-    downloadCSV(`daily_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    downloadCSV(`daily_report_${localDateKey()}.csv`, headers, rows);
     toast.success('Daily report exported successfully!');
   };
 
@@ -106,7 +107,7 @@ function DailyReportContent() {
             <Users size={24} />
           </div>
           <div>
-            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: '600' }}>Total Visitors Today</div>
+            <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: '600' }}>Visits With Activity Today</div>
             <div style={{ fontSize: '1.8rem', fontWeight: '800', color: 'var(--text-main)' }}>{stats.total}</div>
           </div>
         </div>

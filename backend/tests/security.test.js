@@ -1,4 +1,4 @@
-const { test } = require('node:test');
+const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const jwt = require('jsonwebtoken');
@@ -19,6 +19,7 @@ const passwords = require('../controllers/passwordController');
 
 process.env.JWT_SECRET = randomBytes(48).toString('hex');
 const query = value => ({ select() { return this; }, sort() { return this; }, skip() { return this; }, limit() { return this; }, then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); } });
+beforeEach(t => t.mock.method(require('../models/SystemSetting'), 'findOne', () => query(null)));
 const response = () => ({ code: 200, status(value) { this.code = value; return this; }, json(value) { this.body = value; return this; } });
 const id = '507f1f77bcf86cd799439011';
 const account = { _id: id, name: 'Test Resident', email: 'test@example.com', gmail: 'test@example.com', flatNo: 'A-101', status: 'Approved', isFirstLogin: false, tokenVersion: 0, occupancyId: 'test-occupancy' };

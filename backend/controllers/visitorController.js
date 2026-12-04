@@ -6,6 +6,7 @@ const Notification = require('../models/Notification');
 const { randomInt } = require('node:crypto');
 const { audience, occupancyRoom, bindHost, activeHost } = require('../services/occupancy');
 const { publishNotification } = require('../services/notifications');
+const { lockdownEnabled } = require('./settingController');
 
 const safeVisitor = document => {
   const value = document.toObject ? document.toObject() : { ...document };
@@ -119,6 +120,7 @@ const verifyPasscode = async (req, res) => {
   const flatNo = typeof req.body.flatNo === 'string' ? req.body.flatNo.trim().toUpperCase() : '';
   if (!/^[A-Z]+-\d+$/.test(flatNo) || typeof passcode !== 'string' || !/^\d{6}$/.test(passcode)) return res.status(400).json({ message: 'Enter a valid flat and 6-digit passcode' });
   try {
+    if (await lockdownEnabled()) return res.status(423).json({ message: 'Visitor entry is suspended during lockdown' });
     const attempts = await FailedAttempt.findOne({ flatNo });
     if (attempts?.lockedUntil > new Date()) return res.status(429).json({ message: 'This flat is locked for 15 minutes after repeated invalid attempts' });
     const cutoff = new Date(Date.now() - 86400000);
@@ -132,6 +134,7 @@ const verifyPasscode = async (req, res) => {
     if (!await activeHost(matched)) return res.status(403).json({ message: 'The host membership is no longer active. This pass cannot be used.' });
     if (await Blocklist.exists({ mobile: matched.mobile })) return res.status(403).json({ message: 'This visitor is blocked' });
     if (await FailedAttempt.exists({ flatNo, lockedUntil: { $gt: new Date() } })) return res.status(429).json({ message: 'This flat is locked for 15 minutes' });
+    if (await lockdownEnabled()) return res.status(423).json({ message: 'Visitor entry is suspended during lockdown' });
     const visitor = await Visitor.findOneAndUpdate({ _id: matched._id, hostResidentId: matched.hostResidentId, hostOccupancyId: matched.hostOccupancyId, revokedAt: null, status: 'Approved', createdAt: { $gt: new Date(Date.now() - 86400000) } }, { $set: { status: 'Checked In', checkedInAt: new Date() } }, { returnDocument: 'after' });
     if (!visitor) return res.status(409).json({ message: 'Passcode already used or expired. Refresh the list.' });
 

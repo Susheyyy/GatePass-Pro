@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { residentApi, visitorApi } from '../services/api';
 import { getSocket } from '../services/socket';
+import { dailyActivity } from '../services/activity';
 
 export default function Dashboard() {
   const [data, setData] = useState({
@@ -31,12 +32,12 @@ export default function Dashboard() {
       const residents = await residentApi.getAll();
       const visitorsList = await visitorApi.getAll();
 
-      const todayString = new Date().toDateString();
-      const todayVisitors = visitorsList.filter(v => new Date(v.createdAt).toDateString() === todayString);
+      const activity = dailyActivity(visitorsList);
+      const todayVisitors = activity.records;
 
       const totalVisitorsToday = todayVisitors.length;
-      const checkedInVisitors = todayVisitors.filter(v => v.status === 'Checked In').length;
-      const checkedOutVisitors = todayVisitors.filter(v => v.status === 'Checked Out').length;
+      const checkedInVisitors = activity.entries.length;
+      const checkedOutVisitors = activity.exits.length;
       const pendingApprovals = todayVisitors.filter(v => v.status === 'Pending').length;
 
       let pendingAlerts = 0;
@@ -46,19 +47,12 @@ export default function Dashboard() {
         }
       });
 
-      const buckets = [0, 0, 0, 0, 0, 0];
-      visitorsList.forEach(v => {
-        if (v.checkedInAt) {
-          const hr = new Date(v.checkedInAt).getHours();
-          const idx = Math.floor(hr / 4);
-          buckets[idx]++;
-        }
-      });
+      const buckets = activity.buckets;
       setHourlyData(buckets);
 
       const deliveriesToday = todayVisitors.filter(v => v.type === 'Delivery').length;
 
-      const exitsToday = todayVisitors.filter(v => v.status === 'Checked Out' && v.checkedInAt && v.checkedOutAt);
+      const exitsToday = activity.exits.filter(v => v.checkedInAt && new Date(v.checkedOutAt) >= new Date(v.checkedInAt));
       let avgStayDuration = 'No exits yet';
       if (exitsToday.length > 0) {
         const totalMs = exitsToday.reduce((sum, v) => sum + (new Date(v.checkedOutAt).getTime() - new Date(v.checkedInAt).getTime()), 0);
@@ -129,21 +123,21 @@ export default function Dashboard() {
 
   const stats = [
     {
-      label: 'Total Visitors Today',
+      label: 'Visits With Activity Today',
       value: loading ? '...' : data.totalVisitorsToday.toString(),
       icon: <Users size={22} />,
       color: 'var(--primary)',
       bg: 'var(--primary-light)'
     },
     {
-      label: 'Checked-In Visitors',
+      label: 'Entries Today',
       value: loading ? '...' : data.checkedInVisitors.toString(),
       icon: <UserCheck size={22} />,
       color: 'var(--success)',
       bg: 'var(--success-light)'
     },
     {
-      label: 'Checked-Out Visitors',
+      label: 'Exits Today',
       value: loading ? '...' : data.checkedOutVisitors.toString(),
       icon: <CheckCircle size={22} />,
       color: 'var(--text-muted)',

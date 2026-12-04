@@ -17,6 +17,7 @@ async function connectDB() {
   await mongoose.connect(process.env.MONGO_URI);
   await Promise.all([require('../models/FailedAttempt').init(), require('../models/Resident').init(), SystemCredential.init()]);
   await Promise.all([require('../models/Session').init(), require('../models/Household').init(), require('../models/NotificationReceipt').init()]);
+  await require('../models/SystemSetting').init();
   await require('../services/occupancy').backfillOccupancies();
   await seedCredentials();
 }

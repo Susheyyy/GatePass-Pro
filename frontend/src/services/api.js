@@ -6,9 +6,10 @@ import { fetchCollection } from './pagination.js';
 const API_BASE_URL = apiEndpoint('residents');
 
 axios.interceptors.request.use((config) => {
+  config.gatepassToken = sessionStorage.getItem('gatepass_token');
   if (isDemoSession()) {
 
-    config.adapter = async () => { throw new Error('Demo simulation'); };
+    config.adapter = async () => { throw Object.assign(new Error('Demo simulation'), { config }); };
     return config;
   }
   const token = sessionStorage.getItem('gatepass_token');
@@ -18,10 +19,26 @@ axios.interceptors.request.use((config) => {
   }
   return config;
 }, (error) => {
-  return Promise.reject(error);
-});
+  throw error;
+}, { synchronous: true });
+
+function sessionChanged(config) {
+  return config && Object.hasOwn(config, 'gatepassToken') && config.gatepassToken !== sessionStorage.getItem('gatepass_token');
+}
+
+function staleResponse() {
+  return Object.assign(new Error('Session changed while the request was running. Please retry.'), { code: 'ERR_SESSION_CHANGED' });
+}
+
+axios.interceptors.response.use(response => {
+  if (sessionChanged(response.config)) throw staleResponse();
+  return response;
+}, error => Promise.reject(sessionChanged(error.config) ? staleResponse() : error));
 
 function requireDemoFallback(error) {
+  // A response from an old account must never enter a new demo's simulator,
+  // clear a newer token, or populate another account's cached identity.
+  if (error.code === 'ERR_SESSION_CHANGED') throw error;
   if (isDemoSession()) return;
   if (error.response?.status === 401) {
     sessionStorage.removeItem('gatepass_token');
@@ -89,9 +106,11 @@ const addLocalNotification = (notification) => {
 
 export const residentApi = {
   me: async () => {
+    const token = sessionStorage.getItem('gatepass_token');
     try {
       const response = await axios.get(`${API_BASE_URL}/me`);
-      sessionStorage.setItem('gatepass_user', JSON.stringify({ token: sessionStorage.getItem('gatepass_token'), user: response.data }));
+      if (token !== sessionStorage.getItem('gatepass_token')) throw staleResponse();
+      sessionStorage.setItem('gatepass_user', JSON.stringify({ token, user: response.data }));
       return response.data;
     } catch (error) { requireDemoFallback(error); throw error; }
   },
@@ -687,6 +706,7 @@ export const visitorApi = {
         throw new Error(error.response.data.message || 'Server error');
       }
       console.warn('Backend offline, verifying passcode in LocalStorage:', error.message);
+      if (apiStorage.getItem('gatepass_lockdown_offline') === 'true') throw new Error('Visitor entry is suspended during lockdown');
 
       const flatKey = flatNo.trim().toUpperCase();
       const localLockouts = JSON.parse(apiStorage.getItem('gatepass_flat_lockouts') || '{}');

@@ -72,9 +72,36 @@ export default function Visitors() {
   const [verifyingPasscode, setVerifyingPasscode] = useState(false);
   const [blocklist, setBlocklist] = useState([]);
   const [isBlocklistOpen, setIsBlocklistOpen] = useState(false);
+  const [gateState, setGateState] = useState({ lockdown: null, error: '' });
+  const [updatingGate, setUpdatingGate] = useState(false);
+  const [gateAttempt, setGateAttempt] = useState(0);
   const [blockReason, setBlockReason] = useState('');
   const [targetBlockMobile, setTargetBlockMobile] = useState('');
   const [isBlockModalOpen, setIsBlockModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!['admin', 'security'].includes(userRole) || updatingGate) return;
+    let active = true;
+    const refresh = () => visitorApi.getLockdownStatus().then(data => {
+      if (active) setGateState({ lockdown: data.lockdown, error: '' });
+    }).catch(() => {
+      if (active) setGateState({ lockdown: null, error: 'Gate restrictions unavailable. Retry before admitting visitors.' });
+    });
+    refresh();
+    const socket = getSocket();
+    socket?.on('lockdown_changed', refresh);
+    const interval = setInterval(refresh, 30000);
+    return () => { active = false; clearInterval(interval); socket?.off('lockdown_changed', refresh); };
+  }, [userRole, gateAttempt, updatingGate]);
+
+  const handleLockdown = async () => {
+    setUpdatingGate(true);
+    try {
+      const data = await visitorApi.toggleLockdown(!gateState.lockdown);
+      setGateState({ lockdown: data.lockdown, error: '' });
+    } catch (error) { toast.error(error.message); }
+    finally { setUpdatingGate(false); }
+  };
 
   useEffect(() => {
     if (!isAddOpen || userRole === 'resident' || !destination) return;
@@ -286,6 +313,9 @@ export default function Visitors() {
               <FormButton onClick={() => setIsBlocklistOpen(true)} variant="secondary">
                 <span>Manage Blocklist</span>
               </FormButton>
+              <FormButton onClick={handleLockdown} variant="secondary" disabled={updatingGate || gateState.lockdown === null}>
+                {updatingGate ? 'Saving...' : gateState.lockdown ? 'End Lockdown' : 'Start Lockdown'}
+              </FormButton>
             </>
           )}
           <FormButton onClick={() => setIsAddOpen(true)} variant="primary">
@@ -299,6 +329,8 @@ export default function Visitors() {
           <h3 style={{ fontSize: '1.15rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '8px' }}>
             Gate Pass Verification
           </h3>
+          {gateState.lockdown && <p role="alert">Lockdown active. Visitor entry is suspended; checkout remains available.</p>}
+          {gateState.error && <p role="alert">{gateState.error} <button type="button" onClick={() => setGateAttempt(value => value + 1)}>Retry</button></p>}
           <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '20px' }}>
             Verify 6-digit visitor passcode and check them in instantly.
           </p>
@@ -324,7 +356,7 @@ export default function Visitors() {
                 style={{ margin: 0 }}
               />
             </div>
-            <FormButton type="submit" variant="primary" disabled={verifyingPasscode} style={{ height: '42px' }}>
+            <FormButton type="submit" variant="primary" disabled={verifyingPasscode || updatingGate || gateState.lockdown !== false} style={{ height: '42px' }}>
               <span>{verifyingPasscode ? 'Verifying...' : 'Verify & Check In'}</span>
             </FormButton>
           </form>

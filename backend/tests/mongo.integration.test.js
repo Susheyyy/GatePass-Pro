@@ -9,6 +9,7 @@ const Visitor = require('../models/Visitor');
 const FailedAttempt = require('../models/FailedAttempt');
 const SystemCredential = require('../models/SystemCredential');
 const Post = require('../models/Post');
+const SystemSetting = require('../models/SystemSetting');
 const { issueOtp } = require('../config/security');
 
 
@@ -18,8 +19,9 @@ test('MongoDB-backed role isolation, pass races, lockouts and reset consumption'
   let server, io;
   try {
     await mongoose.connect(process.env.TEST_MONGO_URI, { dbName, serverSelectionTimeoutMS: 5000 });
-    await Promise.all([Resident.init(), Visitor.init(), FailedAttempt.init(), SystemCredential.init(), Post.init()]);
+    await Promise.all([Resident.init(), Visitor.init(), FailedAttempt.init(), SystemCredential.init(), Post.init(), SystemSetting.init()]);
     await SystemCredential.create({ role: 'security', password: await bcrypt.hash('integration-guard-password', 10) });
+    await SystemCredential.create({ role: 'admin', password: await bcrypt.hash('integration-admin-password', 10) });
     const resident = await Resident.create({ name: 'Integration Resident', email: 'resident@example.com', gmail: 'resident@example.com', mobile: '1234567890', flatNo: 'A-101', members: 2, communityId: 'test-community', occupancyId: randomUUID(), occupancyStartedAt: new Date(), password: 'integration-resident-password', status: 'Approved', isFirstLogin: false });
     ({ server, io } = createApplication());
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -30,6 +32,7 @@ test('MongoDB-backed role isolation, pass races, lockouts and reset consumption'
       return { status: result.status, body: await result.json() };
     };
     const guard = (await call('/residents/login', 'POST', { email: 'security@gatepass.com', password: 'integration-guard-password' })).body.token;
+    const admin = (await call('/residents/login', 'POST', { email: 'admin@gatepass.com', password: 'integration-admin-password' })).body.token;
     const user = (await call('/residents/login', 'POST', { email: resident.email, password: 'integration-resident-password' })).body.token;
     assert.ok(guard); assert.ok(user);
     const post = await call('/posts', 'POST', { title: 'Test post', description: 'Community notice' }, user);
@@ -52,6 +55,12 @@ test('MongoDB-backed role isolation, pass races, lockouts and reset consumption'
     assert.equal((await call(`/posts/${post.body._id}`, 'DELETE', undefined, user)).status, 200);
     assert.equal((await call(`/residents/${resident._id}`, 'PUT', { password: 'bypass-password', otp: '123456' })).status, 401);
     const visitor = await Visitor.create({ name: 'Guest', flatNo: 'A-101', mobile: '1234567890', type: 'Guest', status: 'Approved', hostResidentId: resident._id, hostOccupancyId: resident.occupancyId, audienceOccupancyIds: [resident.occupancyId], passcode: '123456' });
+    assert.equal((await call('/visitors/system/lockdown', 'POST', { lockdown: true }, guard)).status, 403);
+    assert.equal((await call('/visitors/system/lockdown', 'GET', undefined, user)).status, 403);
+    assert.equal((await call('/visitors/system/lockdown', 'POST', { lockdown: true }, admin)).status, 200);
+    assert.equal((await call('/visitors/verify', 'POST', { flatNo: 'A-101', passcode: '123456' }, guard)).status, 423);
+    assert.equal((await Visitor.findById(visitor._id)).status, 'Approved');
+    assert.equal((await call('/visitors/system/lockdown', 'POST', { lockdown: false }, admin)).status, 200);
     assert.equal((await call(`/visitors/${visitor._id}`, 'PUT', { status: 'Checked In' }, user)).status, 403);
     const attempts = await Promise.all([1, 2].map(() => call('/visitors/verify', 'POST', { flatNo: 'A-101', passcode: '123456' }, guard)));
     assert.equal(attempts.filter(r => r.status === 200).length, 1);

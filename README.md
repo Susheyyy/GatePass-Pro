@@ -150,3 +150,11 @@ Run `npm test` in both applications. The MongoDB integration test requires `TEST
 Resident, visitor, and post list endpoints return `{ residents|visitors|posts, total, page, pages }`, with a maximum of 200 records per page and a stable creation-time/ID sort. Frontend collection reads traverse all pages and reject the whole read if a page fails. These reads are not point-in-time database snapshots; records can change while pages are loaded. Large exports should use the dedicated visitor export endpoint.
 
 Community post ownership is bound to the authenticated author and occupancy. Sharing a flat does not grant deletion rights, and legacy posts without an author identity can only be deleted by administrators. Post titles are limited to 120 characters and descriptions to 5000. Comments are appended atomically, with a limit of 200 comments per post and 2000 characters per comment; exceeding the comment limit returns HTTP 409.
+
+### Gate restrictions, identity edits, and daily activity
+
+Administrators can start/end lockdown in Visitor Management. `GET /api/visitors/system/lockdown` is available to administrators and guards; only administrators can `POST { "lockdown": true|false }`. The setting persists in MongoDB. Pass verification checks it before lookup and again before consumption, returning HTTP 423 during lockdown; checkout remains available. Invalid or unavailable settings block admission. A verification already past its final restriction check can still complete concurrently with a lockdown change; this is not a transactional cutoff. The UI refreshes restrictions on socket events and every 30 seconds, while the backend checks each verification request.
+
+Recovery email changes are rejected by ordinary profile edits, including administrator edits. A dedicated verified email-change flow remains to be implemented. Unchanged email values may still be included in a profile save.
+
+API responses are tied to the session token used for the request. Responses from a previous login are rejected before they can clear the new token, cache an old identity, or enter a new demo session. Daily reports and dashboard traffic use each visit's actual entry/exit timestamps in the browser's local timezone; overnight departures and prebooked arrivals are included. CSV report filenames use that same local calendar date.

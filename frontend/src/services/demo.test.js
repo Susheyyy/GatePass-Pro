@@ -39,6 +39,9 @@ test('demo roles, mutations and cleanup remain isolated from real data and netwo
     }
     assert.equal((await residentApi.getById(getUserFromToken().residentId)).flatNo, 'A-101');
     assert.equal((await visitorApi.getAll({ flatNo: 'A-101' })).length, 3);
+    await visitorApi.toggleLockdown(true);
+    await assert.rejects(visitorApi.verifyPasscode({ flatNo: 'A-101', passcode: '123456' }), /lockdown/);
+    await visitorApi.toggleLockdown(false);
     assert.equal((await visitorApi.verifyPasscode({ flatNo: 'A-101', passcode: '123456' })).status, 'Checked In');
     await assert.rejects(visitorApi.verifyPasscode({ flatNo: 'A-101', passcode: '123456' }), /already been used/);
     await postApi.create('Demo announcement', 'Sample content', 'General');

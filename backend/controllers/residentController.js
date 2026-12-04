@@ -87,6 +87,7 @@ const updateResident = async (req, res) => {
     if (body.password !== undefined || body.otp !== undefined) return res.status(400).json({ message: 'Use the dedicated activation or password reset endpoint' });
     const resident = await Resident.findById(req.params.id).select('+password');
     if (!resident || resident.deletedAt) return res.status(404).json({ message: 'Resident not found' });
+    if (validated.gmail !== undefined && validated.gmail !== resident.gmail) return res.status(400).json({ message: 'Recovery email changes require verification and cannot be made through profile edits' });
     if (req.user.role !== 'admin' && ((body.flatNo !== undefined && body.flatNo !== resident.flatNo) || (body.status !== undefined && body.status !== resident.status))) return res.status(403).json({ message: 'Only administrators can change flat assignment or approval status' });
     if (body.currentPassword !== undefined || body.newPassword !== undefined) {
       if (typeof body.currentPassword !== 'string' || !validPassword(body.newPassword)) return res.status(400).json({ message: 'New password must contain 12 to 72 UTF-8 bytes' });

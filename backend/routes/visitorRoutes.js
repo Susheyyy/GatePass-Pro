@@ -14,6 +14,11 @@ const {
 } = require('../controllers/visitorController');
 const { protectRoute, authorizeVisitorAccess, restrictToRoles } = require('../middleware/authMiddleware');
 const { passcodeLimiter } = require('../middleware/visitorLimiter');
+const { getLockdown, setLockdown } = require('../controllers/settingController');
+
+router.route('/system/lockdown')
+  .get(protectRoute, restrictToRoles('admin', 'security'), getLockdown)
+  .post(protectRoute, restrictToRoles('admin'), setLockdown);
 
 router.route('/')
   .get(protectRoute, authorizeVisitorAccess, getVisitors)
