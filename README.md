@@ -126,6 +126,5 @@ https://gate-pass-pro.vercel.app/
 
 The login page includes **Admin demo**, **Guard demo**, and **Resident demo** buttons. No credentials are required. Each starts fictional, tab-local data without contacting the backend or sending live alerts. Exit the demo to switch roles or sign in normally. Try guard entry for **A-101** with passcode **123456**.
 
-<br><br>
 If you have feedback or ideas, feel free to reach out! <br>
 If you like this project, consider giving it a star!
